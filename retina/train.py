@@ -22,10 +22,10 @@ def parse_args(argv=None):
     p.add_argument("--img-size", type=int, default=224)
     p.add_argument("--batch-size", type=int, default=32)
     p.add_argument("--epochs-head", type=int, default=10, help="phase 1: frozen backbone")
-    p.add_argument("--epochs-finetune", type=int, default=40, help="phase 2: fine-tuning (early stopping)")
+    p.add_argument("--epochs-finetune", type=int, default=30, help="phase 2: fine-tuning (early stopping)")
     p.add_argument("--lr-head", type=float, default=1e-3)
-    p.add_argument("--lr-finetune", type=float, default=1e-5)
-    p.add_argument("--unfreeze", type=int, default=100, help="number of backbone layers to fine-tune")
+    p.add_argument("--lr-finetune", type=float, default=1e-4)
+    p.add_argument("--unfreeze", type=int, default=175, help="number of backbone layers to fine-tune (175 = all)")
     p.add_argument("--weights", default="imagenet", help="'imagenet' or 'none' (tests)")
     p.add_argument("--no-class-weights", action="store_true")
     p.add_argument("--seed", type=int, default=42)
@@ -53,28 +53,39 @@ def main(argv=None) -> dict:
                 for name, (p, y) in splits.items()}
     weights = None if args.no_class_weights else class_weights(splits["train"][1])
 
-    best_path = output / "model.keras"
-    callbacks = [
-        keras.callbacks.ModelCheckpoint(str(best_path), monitor="val_accuracy", save_best_only=True),
-        keras.callbacks.ReduceLROnPlateau(monitor="val_loss", factor=0.5, patience=3, min_lr=1e-7),
-        keras.callbacks.EarlyStopping(monitor="val_accuracy", patience=8, restore_best_weights=True),
-    ]
+    model_path = output / "model.keras"
+    best_weights = output / "best.weights.h5"
+    # One checkpoint shared by both phases: it keeps the best validation accuracy over the whole training.
+    checkpoint = keras.callbacks.ModelCheckpoint(str(best_weights), monitor="val_accuracy",
+                                                 save_best_only=True, save_weights_only=True)
+
+    def phase_callbacks(patience: int):
+        # Fresh early stopping / LR schedule for each phase (sharing them stopped phase 2 too early).
+        return [checkpoint,
+                keras.callbacks.ReduceLROnPlateau(monitor="val_loss", factor=0.5, patience=3, min_lr=1e-7),
+                keras.callbacks.EarlyStopping(monitor="val_accuracy", patience=patience)]
 
     model = build_model(args.img_size, weights=None if args.weights == "none" else args.weights)
 
     print("Phase 1: classification head, frozen backbone")
     compile_model(model, args.lr_head)
     h1 = model.fit(datasets["train"], validation_data=datasets["val"], epochs=args.epochs_head,
-                   class_weight=weights, callbacks=callbacks, verbose=2)
+                   class_weight=weights, callbacks=phase_callbacks(5), verbose=2)
 
     print(f"Phase 2: fine-tuning the last {args.unfreeze} backbone layers")
     trainable = unfreeze_top_layers(model, args.unfreeze)
     print(f"{trainable} backbone layers trainable")
     compile_model(model, args.lr_finetune)
     h2 = model.fit(datasets["train"], validation_data=datasets["val"], epochs=args.epochs_finetune,
-                   class_weight=weights, callbacks=callbacks, verbose=2)
+                   class_weight=weights, callbacks=phase_callbacks(8), verbose=2)
 
-    model.save(best_path)  # best weights restored by EarlyStopping
+    # Keep the best epoch of the whole training, saved without optimizer state (lighter file for the API).
+    model.load_weights(str(best_weights))
+    inference_model = build_model(args.img_size, weights=None)
+    inference_model.set_weights(model.get_weights())
+    inference_model.save(model_path)
+    model = inference_model
+
     history = {k: h1.history.get(k, []) + h2.history.get(k, []) for k in h1.history}
     history["phase2_start"] = [len(h1.history["loss"])]
 
