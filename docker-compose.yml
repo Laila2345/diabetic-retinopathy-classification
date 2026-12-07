@@ -1,0 +1,19 @@
+# Demo: put the trained model in ./models/model.keras, then `docker compose up --build`.
+services:
+  ui:
+    build: .
+    command: ["streamlit", "run", "ui/app.py", "--server.port", "8501", "--server.address", "0.0.0.0"]
+    environment:
+      MODEL_PATH: /app/models/model.keras
+    volumes:
+      - ./models:/app/models:ro
+    ports:
+      - "8501:8501"
+  api:
+    build: .
+    environment:
+      MODEL_PATH: /app/models/model.keras
+    volumes:
+      - ./models:/app/models:ro
+    ports:
+      - "8000:8000"
