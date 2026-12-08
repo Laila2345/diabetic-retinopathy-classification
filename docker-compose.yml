@@ -1,19 +1,24 @@
 # Demo: put the trained model in ./models/model.keras, then `docker compose up --build`.
+# The history of analyses (SQLite) is kept in ./data/history.db, shared by the UI and the API.
 services:
   ui:
     build: .
     command: ["streamlit", "run", "ui/app.py", "--server.port", "8501", "--server.address", "0.0.0.0"]
     environment:
       MODEL_PATH: /app/models/model.keras
+      HISTORY_DB: /app/data/history.db
     volumes:
       - ./models:/app/models:ro
+      - ./data:/app/data
     ports:
       - "8501:8501"
   api:
     build: .
     environment:
       MODEL_PATH: /app/models/model.keras
+      HISTORY_DB: /app/data/history.db
     volumes:
       - ./models:/app/models:ro
+      - ./data:/app/data
     ports:
       - "8000:8000"
