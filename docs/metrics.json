@@ -1,0 +1,16 @@
+{
+  "test_images": 366,
+  "accuracy": 0.7568,
+  "macro_auc": 0.9184,
+  "macro_f1": 0.5085,
+  "best_val_accuracy": 0.7613,
+  "epochs_trained": 20,
+  "per_class": {
+    "No_DR":          {"precision": 0.931, "recall": 0.967, "f1": 0.949, "auc": 0.990, "support": 181},
+    "Mild":           {"precision": 0.435, "recall": 0.541, "f1": 0.482, "auc": 0.882, "support": 37},
+    "Moderate":       {"precision": 0.639, "recall": 0.760, "f1": 0.694, "auc": 0.900, "support": 100},
+    "Severe":         {"precision": 0.556, "recall": 0.263, "f1": 0.357, "auc": 0.938, "support": 19},
+    "Proliferate_DR": {"precision": 0.250, "recall": 0.034, "f1": 0.061, "auc": 0.882, "support": 29}
+  },
+  "confusion_matrix": [[175, 6, 0, 0, 0], [5, 20, 12, 0, 0], [6, 14, 76, 3, 1], [1, 0, 11, 5, 2], [1, 6, 20, 1, 1]]
+}
